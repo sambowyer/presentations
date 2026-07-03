@@ -4,6 +4,9 @@ A collection of presentations on various ML subjects/papers.
 Mostly for internal lab meetings.
 
 ## 2026
+- [PhD Internships](<26-07-02 PhD Internships>)
+    - A presentation on my PhD internship experience.
+    - _Compass Away Day 2026 talk_
 - [Efficient Benchmarking (mini)](<26-06-15 Efficient Benchmarking (mini)>)
     - An 8 min presentation on my paper [Efficient Benchmarking Is Just Feature Selection and Multiple Regression](https://arxiv.org/pdf/2605.25773).
     - _Short talk at the [Informed AI Summer School 2026](https://informed-ai.net/event/summer-school-2026/)_
