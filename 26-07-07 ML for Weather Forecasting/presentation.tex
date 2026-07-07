@@ -1,0 +1,1214 @@
+%=====================================================================
+%  Machine Learning for Weather/Climate via Bayesian Inference
+%  A ~45 minute talk for Bayesian-ML PhD students.
+%  Compile with: latexmk -pdf presentation.tex
+%=====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,bm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric}
+
+\graphicspath{{images/}}
+
+%---------------------------------------------------------------- theme
+\usetheme{default}
+\usefonttheme{professionalfonts}
+\renewcommand{\familydefault}{\sfdefault}
+\setbeamertemplate{navigation symbols}{}
+
+% metropolis-like palette
+\definecolor{mDarkTeal}{HTML}{23373B}
+\definecolor{mAccent}{HTML}{2A6F97}
+\definecolor{mOrange}{HTML}{EB811B}
+\definecolor{mGreen}{HTML}{3C8031}
+\definecolor{mGray}{HTML}{6B7A7E}
+
+\setbeamercolor{normal text}{fg=mDarkTeal, bg=white}
+\setbeamercolor{structure}{fg=mAccent}
+\setbeamercolor{title}{fg=white}
+\setbeamercolor{frametitle}{fg=white, bg=mDarkTeal}
+\setbeamercolor{alerted text}{fg=mOrange}
+\setbeamercolor{itemize item}{fg=mAccent}
+\setbeamercolor{itemize subitem}{fg=mAccent}
+\setbeamercolor{block title}{fg=white, bg=mAccent}
+\setbeamercolor{block body}{fg=mDarkTeal, bg=mAccent!8}
+\setbeamercolor{section in toc}{fg=mDarkTeal}
+
+\setbeamerfont{frametitle}{series=\bfseries}
+\setbeamerfont{title}{series=\bfseries, size=\Large}
+\setbeamerfont{block title}{series=\bfseries}
+
+% custom frametitle bar
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip%
+  \begin{beamercolorbox}[wd=\paperwidth,sep=0pt,leftskip=0.4cm,rightskip=0.4cm]{frametitle}%
+    \vspace{2.2mm}\insertframetitle\vspace{2.2mm}%
+  \end{beamercolorbox}%
+}
+
+% footline: short title | section | frame number
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=.34\paperwidth,ht=2.4ex,dp=1.1ex,leftskip=.3cm]{frametitle}%
+      \usebeamerfont{author in head/foot}\scriptsize ML for Weather via Bayes%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.4ex,dp=1.1ex,center]{frametitle}%
+      \usebeamerfont{title in head/foot}\scriptsize\insertsectionhead%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.16\paperwidth,ht=2.4ex,dp=1.1ex,rightskip=.3cm]{frametitle}%
+      \hfill\usebeamerfont{date in head/foot}\scriptsize\insertframenumber\,/\,\inserttotalframenumber%
+    \end{beamercolorbox}%
+  }%
+}
+
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{section in toc}[sections numbered]
+
+% section divider pages
+\AtBeginSection[]{%
+  \begin{frame}[plain,noframenumbering]
+    \centering
+    \vfill
+    {\usebeamercolor[fg]{structure}\rule{\textwidth}{1.2pt}}\\[3mm]
+    {\Large\bfseries\color{mDarkTeal}\insertsectionhead}\\[3mm]
+    {\usebeamercolor[fg]{structure}\rule{\textwidth}{1.2pt}}
+    \vfill
+  \end{frame}
+}
+
+% handy macros
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Xt}{\bm{X}}
+\newcommand{\Zt}{\bm{Z}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+%---------------------------------------------------------------- title
+\title{Machine Learning for Weather \& Climate\\[1mm]\large via Bayesian Inference}
+\subtitle{Ensembles, diffusion models, and functional variability}
+\author{}
+\date{}
+
+%=====================================================================
+\begin{document}
+
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain,noframenumbering]
+  \vfill
+  \begin{beamercolorbox}[wd=\paperwidth,sep=8mm]{frametitle}
+    \centering
+    {\Large\bfseries Machine Learning for Weather \& Climate}\\[2mm]
+    {\large via Bayesian Inference}\\[3mm]
+    {\normalsize\itshape Data assimilation, ensemble forecasting, and generative models}
+  \end{beamercolorbox}
+  \vfill
+  \centering
+  \small A tour of SEEDS, GenCast, and FGN\\[1mm]
+  \scriptsize (Li et al.\ 2023 \quad$\cdot$\quad Price et al.\ 2025 \quad$\cdot$\quad Alet, Price et al.\ 2025)
+  \vfill
+\end{frame}}
+
+\begin{frame}{Roadmap}
+  \tableofcontents
+\end{frame}
+
+%=====================================================================
+\section{Motivation: a Bayesian view of weather}
+%=====================================================================
+
+\begin{frame}{Weather is fundamentally uncertain}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \begin{itemize}
+        \item The atmosphere is \alert{chaotic}: tiny errors in the initial
+              state grow rapidly (Lorenz).
+        \item We only \alert{partially observe} the current state --- satellites,
+              balloons, stations are sparse and noisy.
+        \item Even a perfect model cannot give a single correct forecast.
+      \end{itemize}
+      \vspace{2mm}
+      \begin{block}{Consequence}
+        We should predict a \alert{distribution} over future weather, not a
+        single trajectory. Decisions (flood warnings, energy, aviation)
+        depend on the \emph{range} of scenarios and their probabilities.
+      \end{block}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{itemize}
+        \item Operational answer: an \alert{ensemble} of forecasts, treated as
+              Monte-Carlo samples of $p(\Xt)$.
+        \item Physics ensembles are \alert{expensive}: only $10$--$50$ members
+              per cycle.
+        \item Rare/extreme events need $\sim\!10{,}000$ members to estimate a
+              $1\%$ probability to $10\%$ relative error.
+      \end{itemize}
+      \vspace{2mm}
+      \centering
+      \footnotesize\color{mGray}
+      $\Rightarrow$ Two questions for this talk:\\
+      \emph{where do the samples come from,\\ and can ML make them cheaply?}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The NWP pipeline: two inference problems}
+  \centering
+  \begin{tikzpicture}[
+      node distance=6mm,
+      box/.style={draw=mAccent, very thick, rounded corners, fill=mAccent!8,
+                  align=center, minimum height=11mm, inner sep=2mm, text width=27mm},
+      obs/.style={draw=mGray, thick, rounded corners, fill=mGray!12,
+                  align=center, minimum height=11mm, text width=22mm},
+      arr/.style={-{Stealth[length=3mm]}, very thick, mDarkTeal}]
+    \node[obs] (obs) {Sparse noisy\\observations $\bm{Y}$};
+    \node[box, right=of obs] (da) {\textbf{Data assimilation}\\ estimate state};
+    \node[box, right=of da] (fc) {\textbf{Forecast model}\\ evolve state};
+    \node[obs, right=of fc] (app) {End-user\\ applications};
+    \draw[arr] (obs) -- (da);
+    \draw[arr] (da) -- (fc);
+    \draw[arr] (fc) -- (app);
+    \node[below=1mm of da, text width=30mm, align=center, font=\scriptsize\itshape, color=mAccent]
+      {posterior over\\ current state};
+    \node[below=1mm of fc, text width=30mm, align=center, font=\scriptsize\itshape, color=mAccent]
+      {predictive distribution\\ over future states};
+  \end{tikzpicture}
+
+  \vspace{4mm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{State inference (assimilation)}
+      \[ p(\Xt_0 \mid \bm{Y}_{\le 0}) \]
+      \footnotesize ``Given what we measured, what is the weather now?''
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Forecasting}
+      \[ p(\Xt_{1:T} \mid \Xt_{\le 0}) \]
+      \footnotesize ``Given the current state, how might it evolve?''
+    \end{column}
+  \end{columns}
+  \vspace{1mm}
+  \centering\footnotesize\color{mGray}
+  All three papers assume assimilation is given and attack the \alert{forecasting} distribution.
+\end{frame}
+
+\begin{frame}{Data assimilation \emph{is} Bayesian inference}
+  \begin{columns}[T]
+    \begin{column}{0.60\textwidth}
+      Describe the state as a latent variable $\Zt(t)$ evolving by a
+      (stochastic) PDE, with observations $\bm{Y}_t$:
+      \[
+        \underbrace{p(\Zt_t \mid \bm{Y}_t)}_{\text{updated state}}
+        \;\propto\;
+        \underbrace{p(\Zt_t)}_{\text{prior / current}}\;
+        \underbrace{p(\bm{Y}_t \mid \Zt_t)}_{\text{observation model}}
+      \]
+      \begin{itemize}
+        \item Classic tool: variants of the \alert{Kalman filter}.
+        \item \alert{Challenge:} state space is huge, $\mathcal{O}(10^9)$
+              dimensions --- naive covariance algebra is infeasible.
+      \end{itemize}
+      \vspace{1mm}
+      \footnotesize\textbf{Scalable ideas (Deisenroth group \& others):}
+      \begin{itemize}\footnotesize
+        \item \alert{GMRF} + sparse solvers (INLA): linear SPDEs, $\lesssim 10^6$ dims;
+              iterated linearisation for nonlinear.
+        \item \alert{Message passing} (loopy BP) on multi-resolution grids.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{da_globe.png}\\[1mm]
+      \footnotesize\color{mGray}
+      High-resolution surface-temperature assimilation; $\sim$3.75M grid
+      points, $8\%$ observed (satellite tracks).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Two data products: analysis vs.\ forecast}
+  Same physics model, different question --- and different access to observations.
+  \vspace{1mm}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{ERA5 --- \emph{reanalysis} (``truth'')}
+        \small
+        \textbf{Q:} what \emph{was} the state? (hindsight)\\[0.5mm]
+        \textbf{In:} decades of historical \alert{observations} + a short model
+        prior.\\[0.5mm]
+        \textbf{Process:} data assimilation --- the Bayesian update, done in
+        12-h windows.\\[0.5mm]
+        \textbf{Out:} one gap-free, best-estimate gridded state per past time;
+        \alert{uses obs at that time}, so close to truth.
+      \end{block}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{block}{GEFS --- \emph{forecast ensemble}}
+        \small
+        \textbf{Q:} what \emph{will} the state be? (prediction)\\[0.5mm]
+        \textbf{In:} one initial state + perturbations (of initial conditions
+        and physics).\\[0.5mm]
+        \textbf{Process:} integrate the physics model \alert{forward in time},
+        once per member.\\[0.5mm]
+        \textbf{Out:} an ensemble of future trajectories; \alert{no obs after
+        init}, so it drifts and carries model bias.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{1mm}
+  \footnotesize\color{mGray}
+  So reanalysis is the \alert{ground truth / $p'$} (and GenCast's training + init
+  data); the forecast ensemble is the biased \alert{$p$} SEEDS emulates. Reanalysis
+  is model-assisted, but far closer to truth than any forecast.
+\end{frame}
+
+\begin{frame}{Forecasting as a predictive distribution}
+  Take assimilation as given. Model the forecast as an $n$-th order
+  Markov chain ($n=2$ in all three papers):
+  \[
+    p(\Xt_{1:T}\mid \Xt_0,\Xt_{-1})
+    \;=\;\prod_{t=1}^{T} p\big(\Xt_t \mid \Xt_{t-1},\Xt_{t-2}\big).
+  \]
+  \vspace{-1mm}
+  \begin{center}
+  \begin{tikzpicture}[node distance=10mm,
+      st/.style={draw=mDarkTeal, thick, circle, fill=mAccent!10, minimum size=9mm, font=\small},
+      gen/.style={draw=mOrange, very thick, rounded corners, fill=mOrange!12, minimum size=8mm, font=\small},
+      arr/.style={-{Stealth[length=2.5mm]}, thick, mDarkTeal}]
+    \node[st] (x0) {$\Xt_0$};
+    \node[gen, right=of x0] (g1) {$p(\cdot\mid \Xt_0,\Xt_{-1})$};
+    \node[st, right=of g1] (x1) {$\Xt_1$};
+    \node[gen, right=of x1] (g2) {$p(\cdot\mid \Xt_1,\Xt_0)$};
+    \node[st, right=of g2] (x2) {$\Xt_2$};
+    \node[right=6mm of x2, font=\large] (dots) {$\cdots$};
+    \draw[arr] (x0) -- (g1); \draw[arr] (g1) -- (x1);
+    \draw[arr] (x1) -- (g2); \draw[arr] (g2) -- (x2);
+    \draw[arr] (x2) -- (dots);
+  \end{tikzpicture}
+  \end{center}
+  \begin{itemize}
+    \item An \alert{ensemble} = many trajectories, each drawn by sampling the
+          conditional at every step (fresh randomness $\to$ different member).
+    \item So the whole problem reduces to: \alert{how do we model and sample the
+          one-step conditional $p(\Xt_t \mid \Xt_{t-1},\Xt_{t-2})$?}
+    \item This is the generative-modelling question the three papers answer differently.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What makes a good probabilistic forecast?}
+  \textbf{Three desiderata (from GenCast):}
+  \begin{enumerate}
+    \item \alert{Sharp, realistic samples} --- each member looks like a
+          real weather map (correct power spectrum), not a blurry mean.
+    \item \alert{Calibrated marginals} --- per-location forecast
+          distributions match reality (spread $\approx$ error).
+    \item \alert{Correct joint structure} --- spatial and cross-variable
+          dependencies, needed for cyclones, wind-power aggregates, $\dots$
+  \end{enumerate}
+  \vspace{3mm}
+  \begin{itemize}
+    \item (2) is a property of the \emph{marginals}; (3) of the \emph{joint}
+          distribution. A recurring theme: \alert{can we get (3) while training
+          only on (2)?}
+    \item We need a number that scores a \emph{probabilistic} forecast against a
+          single observed outcome, rewarding both sharpness and calibration
+          $\Rightarrow$ the \alert{CRPS} (next slide).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scoring a probabilistic forecast: the CRPS}
+  The \alert{Continuous Ranked Probability Score} compares a predictive CDF $F$
+  against a single scalar observation $y$ (two equivalent forms):
+  \begin{align*}
+    \mathrm{CRPS}(F,y)&=\int_{-\infty}^{\infty}\!\big(F(z)-\mathbf{1}[z\ge y]\big)^2\, dz\\[-0.5mm]
+    &=\; \E_{X\sim F}|X-y| - \tfrac{1}{2}\,\E_{X,X'\sim F}|X-X'| .
+  \end{align*}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \begin{itemize}\small
+        \item \alert{CDF form:} squared gap between the predicted CDF and the
+              step at the truth $y$.
+        \item \alert{Energy form:} accuracy $\E|X-y|$ minus spread
+              $\tfrac12\E|X-X'|$ --- rewards being close to truth \emph{and}
+              appropriately dispersed.
+        \item \alert{Strictly proper}, in the variable's units, generalises MAE;
+              minimised only by the \alert{true} distribution $\Rightarrow$ usable
+              as metric \emph{and} loss.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \begin{block}{From samples: the ``fair'' estimator}
+        \small From an $M$-member ensemble (unbiased; Zamo \& Naveau 2018):
+        {\footnotesize
+        \[
+          \widehat{\mathrm{CRPS}}=\tfrac{1}{M}\!\sum_m |x^m-y|
+          -\tfrac{1}{2M(M{-}1)}\!\sum_{m,m'}\!|x^m-x^{m'}|.
+        \]}
+        \footnotesize
+        A \emph{marginal}, per-location score: GenCast's metric, \alert{FGN's loss}.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The generative-modelling landscape}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      How to model $p(\Xt_t\mid \Xt_{t-1},\Xt_{t-2})$?
+      \begin{itemize}
+        \item \textbf{Gaussian processes} --- flexible, calibrated, geometry-aware
+              (kernels on the sphere / manifolds). Great in \alert{low dimensions};
+              do not scale to $\mathcal{O}(10^7)$-D weather states.
+        \item \textbf{Latent-variable GNNs} --- encode--process--decode; a
+              latent $\Zt_t$ gives spatially coherent samples (e.g.\ hierarchical
+              Graph-EFM).
+        \item \textbf{Diffusion / score-based} models --- \alert{SEEDS, GenCast}.
+        \item \textbf{Functional / weight-space ensembles} --- \alert{FGN}.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{latent_gnn.png}\\[1mm]
+      \footnotesize\color{mGray}
+      Latent-variable forecasting (Oskarsson et al.\ 2024):
+      \[
+        \textstyle p(\Xt_t\mid\cdot)=\!\int p(\Zt_t\mid\cdot)\,p(\Xt_t\mid \Zt_t,\cdot)\,d\Zt_t
+      \]
+      \raggedright\vspace{1mm}
+      \footnotesize
+      \textbf{Bayesian lens:} every approach is a way to place, and sample from,
+      a conditional distribution over the next state. We now unpack three.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%=====================================================================
+\section{SEEDS: diffusion emulation of ensembles}
+%=====================================================================
+
+\begin{frame}{SEEDS: the problem}
+  \textbf{Scalable Ensemble Envelope Diffusion Sampler} (Li et al., \emph{Sci.\ Adv.}\ 2024).
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \begin{itemize}\small
+        \item Physics ensembles (GEFS, ENS) cost $\sim$1 supercomputer-run
+              \emph{per member} $\Rightarrow$ only $\sim$30 members.
+        \item \alert{Idea:} learn a generative model of the ensemble
+              distribution, then sample thousands of members cheaply --- a
+              \alert{hybrid} of a few physics ``seeds'' + cheap inflation.
+      \end{itemize}
+      \vspace{1mm}
+      \begin{block}{Setup (all at one fixed forecast time)}
+        \small
+        $p(\bm v)$: distribution of the \alert{physics} ensemble (\textsc{gefs}).
+        Run $K$ physics members $\bm v_{1:K}\sim p(\bm v)$ as \emph{seeds}; learn a
+        cheap sampler $\hat p(\bm v)\approx p(\bm v)$ and draw $N\gg K$ members.
+        $\hat p$ is \alert{our model}; it \emph{inflates} an ensemble, it does not
+        step forward in time.
+      \end{block}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{seeds_targets.png}\\[1mm]
+      \footnotesize\color{mGray}
+      \emph{Interpretation:} at one location/day, the physics ensemble
+      (\textsc{gefs}, green) is biased relative to reanalysis (\textsc{era5},
+      orange). SEEDS targets either \textsc{gefs} or the \textsc{era5}-corrected
+      mixture (blue).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Two learning tasks}
+  \footnotesize\color{mGray}Notation: $p$ = physics-ensemble distribution (target
+  to emulate); $\hat p$ = our learned sampler; $p'$ = ERA5 reanalysis
+  distribution (truth-like).\normalsize\color{mDarkTeal}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{1. Generative ensemble emulation}
+      \begin{itemize}
+        \item Approximate the \emph{same} distribution the seeds came from:
+              $\hat p(\bm{v})\approx p(\bm{v})$.
+        \item Pure cost reduction: reproduce a 31-member \textsc{gefs} ensemble
+              from just $K=2$ physics seeds.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{2. Generative post-processing}
+      \begin{itemize}
+        \item Target a \alert{mixture} that also debiases towards reanalysis:
+              \[ \hat p(\bm{v})\approx p_{\text{MIX}}(\bm{v}) = \alpha\, p(\bm{v}) + (1-\alpha)\, p'(\bm{v}) \]
+        \item $p'$ = ERA5 reanalysis (a reconstruction of past weather,
+              treated as ``truth''); corrects model bias while keeping spread.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{1mm}
+  \begin{itemize}\small
+    \item Both are \alert{conditional density estimation}: condition on $K$
+          sibling seeds (plus climatology $\bm c_t$) and sample another member,
+          \emph{all at the same forecast time} --- a few-shot extension of density
+          estimation. Engine: a \alert{probabilistic diffusion model}.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Diffusion models: forward and reverse SDEs}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Forward} process gradually blurs data into Gaussian noise:
+      \[ d\bm{V}_\tau = f(\tau)\,\bm{V}_\tau\, d\tau + g(\tau)\, d\bm{W}_\tau \]
+      with perturbation kernel
+      $p_\tau(\bm{v}_\tau\mid\bm{v}_0)=\mathcal{N}(s_\tau \bm{v}_0,\, s_\tau^2\sigma_\tau^2 \bm{I})$,
+      so $p_T\approx\mathcal{N}(\bm 0,\, s_T^2\sigma_T^2 \bm I)$.
+
+      \vspace{2mm}
+      \textbf{Reverse} process (same marginals) turns noise into data:
+      \[ d\bm{V}_\tau = \big[f\,\bm{V}_\tau - g^2\, \nabla_{\!\bm v}\log p_\tau(\bm{V}_\tau)\big]\, d\tau + g\, d\bar{\bm{W}}_\tau \]
+      \footnotesize (time-dependent $f,g$). The only unknown is the \alert{score}
+      $\nabla_{\!\bm v}\log p_\tau$.
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \centering
+      \begin{tikzpicture}[node distance=13mm,
+        db/.style={draw=mAccent,very thick,rounded corners,fill=mAccent!10,
+                   minimum width=22mm,minimum height=9mm,align=center,font=\small},
+        arr/.style={-{Stealth[length=2.5mm]},very thick}]
+        \node[db] (data) {data $p_0=p_{\text{data}}$};
+        \node[db, below=of data] (noise) {noise $p_T=\mathcal{N}(\bm 0,\bm I)$};
+        \draw[arr, mOrange] (data.east) to[bend left=45]
+          node[right,font=\scriptsize,align=left,text=mOrange]{forward SDE\\(add noise)} (noise.east);
+        \draw[arr, mAccent] (noise.west) to[bend left=45]
+          node[left,font=\scriptsize,align=right,text=mAccent]{reverse SDE\\(denoise,\\needs score)} (data.west);
+      \end{tikzpicture}
+      \\[3mm]
+      \footnotesize\color{mGray}
+      Sampling $=$ integrate the reverse SDE/ODE from noise back to data.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Learning the score $=$ predicting the noise}
+  Parameterise the score with a network $s_\theta(\bm v_\tau,\sigma_\tau)$. Because
+  the perturbation kernel is Gaussian,
+  \[
+    \nabla_{\!\bm v_\tau}\log p_\tau(\bm v_\tau\mid \bm v_0)
+    = -\frac{\bm v_\tau - s_\tau \bm v_0}{s_\tau^2\sigma_\tau^2}
+    = \frac{\bm z_\tau}{\sigma_\tau},
+    \qquad
+    \sigma_\tau\, s_\theta(\bm v_\tau,\sigma_\tau)\approx \bm z_\tau .
+  \]
+  \begin{itemize}
+    \item The \alert{normalised score identifies the injected noise} $\bm z_\tau$
+          --- train it by an $L_2$ (denoising) objective. This is
+          denoising score matching.
+    \item \textbf{Conditioning} on seeds: feed them (and climatology) as extra
+          inputs to the score network,
+          \[
+            s_\theta\big(\bm v_{\tau},\; \bm v_{m_1},\dots,\bm v_{m_K},\; \bm c_t,\; \sigma_\tau\big),
+          \]
+          turning the sampler into $p(\bm v_{m_0}\mid \bm v_{m_1},\dots,\bm v_{m_K})$.
+    \item Training pairs: hold out one ensemble member as target $\bm v_{m_0}$,
+          use $K$ others as seeds; combinatorially many pairs per forecast day.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SEEDS architecture (briefly)}
+  \begin{columns}[T]
+    \begin{column}{0.62\textwidth}
+      \begin{itemize}
+        \item Treat an atmospheric state as an ``image'': channels
+              $q\sim\mathcal{O}(100)$ = variables $\times$ levels; pixels $p$ =
+              cubed-sphere grid ($6\times48\times48\approx 2^\circ$).
+        \item Backbone: a Vision-Transformer variant with \alert{axial attention}
+              --- attend along $p$ (space), $q$ (fields/levels), and $s$
+              (sequence) \emph{separately} (next slide), so the model stays moderate in size.
+        \item Seeds, target, and climatology are tagged with learned
+              type/time embeddings and fed as a sequence; the diffusion time
+              $\tau$ is prepended as a token.
+        \item $\sim$114M params; trains in $<$18h; \alert{256 members in 3 min}
+              on a TPU cluster (vs.\ a supercomputer per physics member).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \centering
+      \footnotesize\color{mGray}
+      Axial attention factorises attention over the three axes:
+      \vspace{2mm}
+      \begin{tikzpicture}[scale=0.9,
+        ax/.style={draw=mAccent,very thick,rounded corners,fill=mAccent!10,
+                   minimum width=30mm,minimum height=7mm,align=center,font=\scriptsize\color{mDarkTeal}},
+        arr/.style={-{Stealth[length=2mm]},thick,mDarkTeal}]
+        \node[ax] (p) {attention over space $p$};
+        \node[ax,below=4mm of p] (q) {attention over fields $q$};
+        \node[ax,below=4mm of q] (s) {attention over sequence $s$};
+        \draw[arr] (p)--(q); \draw[arr] (q)--(s);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Axial attention: factorising attention over axes}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      A snapshot sequence is a 3-D grid of tokens indexed by $(s,q,p)$:
+      sequence $\times$ fields/levels $\times$ space.
+      \begin{itemize}\small
+        \item Full self-attention over all $N=S\,Q\,P$ tokens costs
+              $\mathcal O(N^2)$ --- infeasible when $q\sim\mathcal O(100)$.
+        \item \alert{Axial attention:} attend along \emph{one axis at a time},
+              fixing the other two. Cost drops to $\mathcal O\!\big(N(S+Q+P)\big)$.
+        \item $=$ full attention with a \alert{mask} allowing only tokens sharing
+              the other two coordinates $\Rightarrow$ \alert{block-structured}.
+        \item Stacking the three axes mixes information \emph{globally} in a few
+              layers (any two tokens connect in $\le 3$ hops).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \begin{tikzpicture}[scale=0.28, line width=0.3pt]
+        \foreach \x in {0,1,2,3}\foreach \y in {0,1,2,3}{\draw[mGray!50,fill=mGray!8] (\x,\y) rectangle ++(1,1);}
+        \foreach \x in {0,1,2,3}{\draw[mGray!50,fill=mAccent!35] (\x,2) rectangle ++(1,1);}
+        \draw[mGray!50,fill=mOrange!70] (1,2) rectangle ++(1,1);
+      \end{tikzpicture}
+      \hspace{3mm}
+      \begin{tikzpicture}[scale=0.28, line width=0.3pt]
+        \foreach \x in {0,1,2,3}\foreach \y in {0,1,2,3}{\draw[mGray!50,fill=mGray!8] (\x,\y) rectangle ++(1,1);}
+        \foreach \y in {0,1,2,3}{\draw[mGray!50,fill=mGreen!30] (1,\y) rectangle ++(1,1);}
+        \draw[mGray!50,fill=mOrange!70] (1,2) rectangle ++(1,1);
+      \end{tikzpicture}
+      \\[1mm]
+      {\scriptsize step 1: attend along rows \quad step 2: along columns}\\[3mm]
+      \begin{tikzpicture}[scale=0.16, line width=0.2pt]
+        \foreach \i in {0,...,8}\foreach \j in {0,...,8}{\draw[mGray!40] (\i,\j) rectangle ++(1,1);}
+        \foreach \i in {0,1,2}\foreach \j in {0,1,2}{\draw[mGray!40,fill=mAccent!35] (\i,\j) rectangle ++(1,1);}
+        \foreach \i in {3,4,5}\foreach \j in {3,4,5}{\draw[mGray!40,fill=mAccent!35] (\i,\j) rectangle ++(1,1);}
+        \foreach \i in {6,7,8}\foreach \j in {6,7,8}{\draw[mGray!40,fill=mAccent!35] (\i,\j) rectangle ++(1,1);}
+      \end{tikzpicture}
+      \\[0.5mm]
+      {\scriptsize \color{mGray} attention mask for the row step on a flattened\\ $3\times3$ grid: block-diagonal (query attends within its row)}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{SEEDS results: samples are real weather maps}
+  \begin{columns}[T]
+    \begin{column}{0.66\textwidth}
+      \centering
+      \includegraphics[height=0.64\textheight]{seeds_stamps.png}\\[0.5mm]
+      {\scriptsize\color{mGray}\emph{Each panel is one 500\,hPa map; SEEDS panels
+      (rows 4--5) are coherent like real members, the pointwise Gaussian (bottom)
+      is not.}}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \footnotesize
+      500\,hPa geopotential + sea-level pressure over Europe.
+      \begin{itemize}\footnotesize
+        \item Rows: ERA5 \& seeds; more physics members; \alert{SEEDS samples};
+              a pointwise Gaussian.
+        \item SEEDS reproduces the \alert{spatial coherence} and
+              cross-field correlations of real ensembles.
+        \item A pointwise Gaussian gets marginals right but destroys spatial
+              structure --- i.e.\ it captures desideratum (2) but not (3).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{SEEDS results: extremes and ``in-filling''}
+  \begin{columns}[T]
+    \begin{column}{0.62\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{seeds_coverage.png}\\[0.5mm]
+      {\scriptsize\color{mGray}\emph{Each dot: a generated member (2\,m temp.\ vs.\
+      column water vapour). SEEDS clouds (green/red) envelop the observed extreme
+      (star) that the physics members (triangles) miss.}}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \footnotesize
+      2022 Portugal heatwave; 16{,}384 generated members from $K=2$ seeds.
+      \begin{itemize}\footnotesize
+        \item Physics ensemble (triangles) \alert{misses} the observed event
+              (star); SEEDS envelopes \alert{cover} it.
+        \item More reliable rank histograms than \textsc{gefs}; post-processing
+              (\textsc{gpp}) is best (debiases the cold surface bias).
+        \item \alert{In-filling, not hallucination:} in the medium range,
+              SEEDS spread correlates with the full physics ensemble
+              \emph{better} than climatology --- it recovers real dynamical
+              structure beyond the seeds.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%=====================================================================
+\section{GenCast: diffusion \emph{replaces} the forecast model}
+%=====================================================================
+
+\begin{frame}{From emulation to full forecasting}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{GenCast} (Price et al., \emph{Nature} 2025): don't emulate a
+      physics ensemble --- \alert{replace} the forecast model.
+      \begin{itemize}\small
+        \item Conditional diffusion for $p(\Xt_t\mid \Xt_{t-1},\Xt_{t-2})$ at
+              $0.25^\circ$, $84$ variables, $12$-h steps, $15$ days.
+        \item Roll out autoregressively; fresh noise per step $\to$ an ensemble.
+        \item First ML model to \alert{beat ENS} --- in $\sim$8\,min per forecast.
+      \end{itemize}
+      \vspace{1mm}
+      {\footnotesize\alert{vs.\ SEEDS:} SEEDS inflates an ensemble \emph{at a fixed
+      time} from $K$ physics seeds; GenCast steps \emph{forward in time} from the
+      two previous \emph{actual} states, with randomness from diffusion noise.}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \centering
+      \includegraphics[height=0.6\textheight]{gencast_schematic.png}\\[1mm]
+      \footnotesize\color{mGray}
+      \emph{Interpretation:} each column is a 12-h step; noise $\Zt_0$ is refined
+      by $N$ solver steps $r_\theta$ into the residual added to the previous state,
+      repeated across time.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Conditional diffusion specification}
+  \begin{itemize}
+    \item Predict a \alert{normalised residual} $\Zt_t$, not the state:
+          $\Xt_t = \Xt_{t-1} + S\,\Zt_t$ (per-variable unit variance; $S$
+          un-normalises). Diffusion models the residual distribution.
+    \item Condition on $(\Xt_{t-1},\Xt_{t-2})$ by concatenating them to the noisy
+          input of the denoiser (conditional denoising estimator).
+    \item \alert{Noise on the sphere}, not the grid: sample isotropic Gaussian
+          \emph{white noise on $S^2$}, project to the lat/lon grid. Gives a flat
+          spherical-harmonic power spectrum $\to$ respects the geometry, avoids
+          pole artefacts.
+  \end{itemize}
+  \vspace{1mm}
+  \begin{block}{EDM-style denoiser preconditioning (Karras et al.\ 2022)}
+    \[
+      D_\theta(\Zt;\sigma,\cdot)=c_{\text{skip}}(\sigma)\,\Zt
+      + c_{\text{out}}(\sigma)\, f_\theta\!\big(c_{\text{in}}(\sigma)\,\Zt;\, c_{\text{noise}}(\sigma),\,\Xt_{t-1},\Xt_{t-2}\big)
+    \]
+    \small The network $f_\theta$ learns to denoise; preconditioners keep inputs/targets
+    unit-scale across noise levels $\sigma$.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Sampling: reverse SDE vs.\ probability-flow ODE}
+  For a forward SDE $d\bm x = f(\bm x,t)\,dt + g(t)\,d\bm w$, Song et al.\ (2021) give
+  two ways back, \alert{both with identical marginals} $p_t(\bm x)$:
+  {\small
+  \[
+    \underbrace{d\bm x = \big[f - g^2\,\nabla_{\!\bm x}\log p_t(\bm x)\big]dt + g\,d\bar{\bm w}}_{\text{reverse-time SDE (stochastic)}}
+    \qquad
+    \underbrace{d\bm x = \big[f - \tfrac{1}{2}g^2\,\nabla_{\!\bm x}\log p_t(\bm x)\big]dt}_{\text{probability-flow ODE (deterministic)}}
+  \]}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \begin{itemize}\small
+        \item Only the \alert{score} $\nabla_{\!\bm x}\log p_t$ is needed; the
+              denoiser gives it (Tweedie):
+              $\nabla_{\!\bm x}\log p_t\approx (D_\theta(\bm x;\sigma)-\bm x)/\sigma^2$.
+        \item GenCast integrates the ODE with 2nd-order \alert{DPMSolver++} plus
+              stochastic ``churn'' --- a controlled mix of the two.
+        \item $N=20$ steps $\Rightarrow$ $\approx$\alert{39 network evaluations
+              per 12-h step}: the price of diffusion, and FGN's main target.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \centering
+      \begin{tikzpicture}[node distance=2.6mm,
+        zc/.style={draw=mDarkTeal,thick,circle,fill=mAccent!10,minimum size=5.5mm,font=\scriptsize},
+        r/.style={draw=mOrange,very thick,rounded corners,fill=mOrange!12,minimum size=3.6mm,font=\scriptsize},
+        arr/.style={-{Stealth[length=1.8mm]},thick,mDarkTeal}]
+        \node[zc] (z0) {$\Zt^0$};
+        \node[r,below=of z0] (r1) {$r_\theta$};
+        \node[below=1.5mm of r1,font=\scriptsize] (d) {$\vdots$};
+        \node[zc,below=1.5mm of d] (zn) {$\Zt^N$};
+        \node[draw=mGreen,very thick,rounded corners,fill=mGreen!12,below=of zn,minimum size=3.6mm,font=\scriptsize] (x) {$\Zt_t$};
+        \draw[arr] (z0)--(r1); \draw[arr] (r1)--(d);
+        \draw[arr] (d)--(zn); \draw[arr] (zn)--(x);
+        \node[right=1mm of r1,font=\scriptsize,text=mGray,align=left]{noise\\level $\downarrow$};
+      \end{tikzpicture}\\[0.5mm]
+      {\scriptsize\color{mGray} solver: pure noise $\to$ residual $\Zt_t$}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Denoiser architecture: encode--process--decode}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \begin{itemize}
+        \item \textbf{Encoder} (GNN): map the $0.25^\circ$ lat/lon grid onto a
+              6-times-refined \alert{icosahedral mesh} ($\sim$41k nodes).
+        \item \textbf{Processor}: a \alert{graph transformer} --- 16 blocks, each
+              node attends to its 32-hop neighbourhood on the mesh (vs.\
+              GraphCast's message-passing).
+        \item \textbf{Decoder} (GNN): map mesh $\to$ grid, output the denoised
+              residual.
+        \item Noise level $\sigma$ enters via \alert{conditional layer-norm}
+              (Fourier features $\to$ MLP $\to$ scale/offset). \emph{Remember this
+              mechanism --- FGN reuses it (next slide).}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \centering
+      \begin{tikzpicture}[node distance=6mm,
+        b/.style={draw=mAccent,very thick,rounded corners,fill=mAccent!10,
+                  minimum width=34mm,minimum height=8mm,align=center,font=\small},
+        arr/.style={-{Stealth[length=2.5mm]},very thick,mDarkTeal}]
+        \node[b] (g1) {grid (lat/lon)};
+        \node[b,below=of g1] (enc) {Encoder GNN};
+        \node[b,below=of enc,fill=mOrange!15,draw=mOrange] (proc) {Graph-transformer\\processor (mesh)};
+        \node[b,below=of proc] (dec) {Decoder GNN};
+        \node[b,below=of dec] (g2) {denoised residual};
+        \draw[arr] (g1)--(enc); \draw[arr] (enc)--(proc);
+        \draw[arr] (proc)--(dec); \draw[arr] (dec)--(g2);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Aside: conditional layer-norm (the shared knob)}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      {\small \alert{LayerNorm} applies \emph{learned constants} $\bm\gamma,\bm\beta$;
+      \alert{conditional} LayerNorm makes them a \emph{function} of a conditioning
+      vector $\bm c$ (a small MLP):}
+      {\small
+      \[ \mathrm{LN}(\bm h)=\bm\gamma\odot\tfrac{\bm h-\mu}{\sigma}+\bm\beta
+         \;\longrightarrow\;
+         \mathrm{CLN}(\bm h;\bm c)=\bm\gamma(\bm c)\odot\tfrac{\bm h-\mu}{\sigma}+\bm\beta(\bm c). \]}
+      \begin{itemize}\small
+        \item \alert{FiLM}-style modulation, injected at \emph{every} block (not
+              just the input).
+        \item \alert{Why condition on $\sigma$?} One network serves \emph{all}
+              noise levels, but the right denoising differs: high $\sigma$ ---
+              recover coarse structure; low $\sigma$ --- only refine detail.
+              $\bm c$ tells each layer the current regime.
+        \item Shared across \alert{all locations} $\Rightarrow$ low-dim $\bm c$
+              perturbs the net \emph{coherently} (why FGN reuses it for $\bm z$).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \centering
+      \begin{tikzpicture}[node distance=5mm,
+        b/.style={draw=mAccent,very thick,rounded corners,fill=mAccent!10,minimum width=26mm,minimum height=7mm,align=center,font=\scriptsize},
+        c/.style={draw=mOrange,very thick,rounded corners,fill=mOrange!15,minimum width=20mm,minimum height=7mm,align=center,font=\scriptsize},
+        arr/.style={-{Stealth[length=2mm]},thick,mDarkTeal}]
+        \node[b] (h) {features $\bm h$};
+        \node[b,below=of h] (norm) {normalise $\frac{\bm h-\mu}{\sigma}$};
+        \node[b,below=of norm] (aff) {scale $\bm\gamma(\bm c)$, shift $\bm\beta(\bm c)$};
+        \node[b,below=of aff] (out) {output};
+        \node[c,right=8mm of norm] (cond) {$\bm c$};
+        \node[c,below=4mm of cond] (mlp) {MLP};
+        \draw[arr] (h)--(norm); \draw[arr] (norm)--(aff); \draw[arr] (aff)--(out);
+        \draw[arr] (cond)--(mlp); \draw[arr] (mlp) |- (aff);
+      \end{tikzpicture}\\[1.5mm]
+      \footnotesize\color{mGray}
+      GenCast: $\bm c=$ noise-level $\sigma$ embedding.\\
+      FGN: $\bm c=$ global $32$-dim noise $\bm z$ $\Rightarrow$ each $\bm z$ is a
+      different member.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Training the denoiser}
+  Trained on 40 years of ERA5 reanalysis; single-step targets only (no rollout).
+  \[
+    \min_\theta\;\;
+    \E_{t,\,\sigma\sim p_{\text{train}},\,\bm\epsilon\sim P_{\text{noise}}}
+    \Big[\; \lambda(\sigma)\sum_{i,j} w_j\, a_i\,\big\|\, D_\theta(\Zt_t+\bm\epsilon;\sigma,\cdot) - \Zt_t\,\big\|^2 \Big]
+  \]
+  \begin{itemize}
+    \item Denoising objective: recover the clean residual from a noised version.
+    \item $\lambda(\sigma)$ weights noise levels; $w_j$ per-variable/level; $a_i$
+          the (latitude-dependent) grid-cell area.
+    \item Two-stage resolution schedule: pre-train at $1^\circ$, fine-tune to
+          $0.25^\circ$ (same weights work on both mesh resolutions).
+  \end{itemize}
+  \begin{block}{Bayesian reading}
+    Score matching learns $\nabla\log p_\tau$; sampling the reverse process draws
+    genuine samples from the conditional \alert{predictive distribution}
+    $p(\Xt_t\mid\Xt_{t-1},\Xt_{t-2})$ --- exactly the object we defined in Part~0.
+  \end{block}
+\end{frame}
+
+\begin{frame}{GenCast results: sharp samples, not blurry means}
+  \begin{columns}[T]
+    \begin{column}{0.66\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{gencast_samples.png}\\[0.5mm]
+      {\scriptsize\color{mGray}\emph{Top row 1-day, bottom 15-day lead. Samples
+      stay sharp; the ensemble mean (e,k) blurs; spectra (right) confirm samples
+      match ERA5, means lose high-frequency power.}}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \footnotesize
+      Typhoon Hagibis, specific humidity.
+      \begin{itemize}\footnotesize
+        \item Individual samples are \alert{sharp} with the right power spectrum
+              at 1- \emph{and} 15-day lead.
+        \item The \alert{ensemble mean} is blurry (as it should be) --- averaging
+              many plausible states.
+        \item ``GenCast-Perturbed'' (deterministic net + input noise) stays
+              blurry: perturbing a MSE-trained model does not give realistic members.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{GenCast results: skill and calibration}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{gencast_scorecard.png}\\[0.5mm]
+      {\scriptsize\color{mGray}\emph{(a) blue = GenCast beats ENS on CRPS;
+      (b--f) spread/skill $\approx$1; (g,h) REV for extremes above ENS.}}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \footnotesize
+      \begin{itemize}\footnotesize
+        \item \alert{Beats ENS} (lower CRPS) on \alert{97.2\%} of 1{,}320
+              variable/level/lead-time targets.
+        \item \alert{Spread/skill $\approx 1$} and flat rank histograms:
+              well calibrated marginals (desideratum 2).
+        \item Better \alert{relative economic value} for extreme
+              ($>$99.99th pct) temperature and wind --- valuable at low
+              cost/loss ratios.
+      \end{itemize}
+      \vspace{0.5mm}
+      {\scriptsize\color{mGray}%
+      \emph{\textbf{Spread/skill}: ens.\ std.\ dev.\ vs.\ RMSE of the ens.\ mean;
+      $\approx\!1$ = calibrated (not over/under-confident).\\[0.3mm]
+      \textbf{REV}: value in a cost--loss decision model, scaled so
+      climatology $=0$, perfect $=1$, vs.\ the user's cost/loss ratio.}}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{GenCast results: joint structure \& applications}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{gencast_skill.png}\\[0.5mm]
+      {\scriptsize\color{mGray}\emph{Wind-power CRPS (left), cyclone position error
+      (mid): GenCast (blue) below ENS (black); track REV (right) above.}}\\[1mm]
+      \includegraphics[width=0.86\linewidth]{gencast_cyclone.png}\\[0.5mm]
+      {\scriptsize\color{mGray}\emph{Hagibis track ensemble: spread shrinks at
+      shorter lead.}}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \footnotesize
+      Capturing the \alert{joint} distribution (desideratum 3):
+      \begin{itemize}\footnotesize
+        \item \alert{Spatially pooled CRPS}: beats ENS on 98\% of pooled
+              targets $\Rightarrow$ realistic spatial dependencies.
+        \item \alert{Regional wind power} (summed over farms): $\sim$20\% better
+              CRPS at short lead --- correlations matter for aggregates.
+        \item \alert{Cyclone tracks}: better ensemble-mean position error and
+              track-probability REV; a $\sim$12-h accuracy gain.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%=====================================================================
+\section{FGN: functional generative networks}
+%=====================================================================
+
+\begin{frame}{FGN: motivation}
+  \textbf{Functional Generative Networks} (Alet, Price et al.\ 2025) --- current SOTA.
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{itemize}
+        \item Diffusion is powerful but \alert{slow}: $\sim$39 network calls per
+              step. Can we sample in \alert{one} forward pass?
+        \item Take an explicitly \alert{Bayesian} view of uncertainty and model
+              its two sources with two mechanisms:
+        \begin{itemize}
+          \item \alert{epistemic} (model uncertainty) $\to$ deep ensembles;
+          \item \alert{aleatoric} (irreducible randomness) $\to$ learned
+                functional perturbations.
+        \end{itemize}
+        \item Result: faster, simpler, more flexible, and \alert{beats GenCast}
+              almost everywhere.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{fgn_overview.png}\\[1mm]
+      \footnotesize\color{mGray}
+      One input $\to$ an ensemble of models $\mathcal{M}_j$, each perturbed by a
+      low-dim noise $\bm\epsilon$ $\to$ an ensemble of predictions.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Epistemic uncertainty: deep ensembles as BMA}
+  The Bayesian posterior predictive marginalises over model uncertainty:
+  \[
+    p(\Xt_{1:T}\mid \Xt_{\le0},\mathcal{D})
+    = \int p(\Xt_{1:T}\mid \Xt_{\le0},\mathcal{M})\;\underbrace{p(\mathcal{M}\mid\mathcal{D})}_{\text{posterior over models}}\, d\mathcal{M}.
+  \]
+  \begin{itemize}
+    \item Intractable $\Rightarrow$ approximate with \alert{deep ensembles}: train
+          $J=4$ models $\mathcal{M}_1,\dots,\mathcal{M}_J$ from independent
+          initialisations.
+    \item Each independently-trained model is a (crude) sample from
+          $p(\mathcal{M}\mid\mathcal{D})$; averaging their predictive
+          distributions $\approx$ Bayesian model averaging.
+    \item At inference: draw an equal number of ensemble members from each model,
+          same model for a whole trajectory.
+  \end{itemize}
+  \vspace{1mm}
+  \footnotesize\color{mGray}
+  Connection to approximate Bayesian inference studied by Wilson \& Izmailov (2020),
+  Wild et al.\ (2023); FGN uses it informally.
+\end{frame}
+
+\begin{frame}{Aleatoric uncertainty: sampling \emph{functions}}
+  Model each ensemble member as a network whose \alert{weights are random}:
+  \[
+    \Xt_t^{\,i} = f_{\theta_t^{\,i}}(\Xt_{t-2:t-1}),\qquad
+    \theta_t^{\,i}\sim P_{\mathcal M}(\theta)\ \ \text{independently per member \& step.}
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \textbf{Reparameterisation:} $\ \theta = \theta^\ast + \Delta\,\bm\epsilon,\ \ \bm\epsilon\sim\mathcal{N}(\bm 0,\bm I).$
+      \begin{itemize}
+        \item $\theta^\ast$: mean (deterministic) network; $\Delta$: learned
+              covariance factor. $\mathcal M := \{\theta^\ast,\Delta\}$.
+        \item A single \alert{global $32$-dim noise} $\bm z$ feeds the network's
+              \alert{conditional layer-norm} layers (GenCast's slot for $\sigma$).
+        \item Different $\bm z\Rightarrow$ different member: \alert{one forward
+              pass per sample.}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Why perturb \emph{parameters}?}
+        \small
+        Weights are \alert{shared across all spatial locations}. Perturbing them
+        induces \alert{globally coherent}, structured variation --- unlike i.i.d.\
+        input/output noise. Analogous to \emph{stochastic physics} in NWP
+        (perturb model parameters, not just initial conditions).
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Training: CRPS on the marginals}
+  Same \alert{fair CRPS} from Part 0 --- but now used as the \emph{loss}, not just
+  a metric (the estimator GenCast/ENS are \emph{scored} with):
+  \[
+    \mathrm{fCRPS}(x_{1:N},y)=\frac{1}{N}\sum_n |x_n-y|
+      -\frac{1}{2N(N-1)}\sum_{n,n'}|x_n-x_{n'}|,
+  \]
+  averaged over all locations $i$ (area weights $a_i$), variables and levels,
+  with only $N=2$ samples/step:
+  \[
+    \mathcal{L}=\frac{1}{|\mathcal D|}\sum_{d}\frac{1}{G}\sum_i a_i\,\mathrm{fCRPS}\big(x^{1:2}_{i,d},\,y_{i,d}\big).
+  \]
+  \begin{itemize}
+    \item Same object as the Part 0 CDF integral --- it is its unbiased,
+          sample-based (energy-form) estimator, applied \alert{per grid cell}.
+    \item So the loss is strictly proper only for the \emph{univariate marginals};
+          it \alert{never sees the joint} distribution.
+    \item Reparameterisation ($\theta=\theta^\ast+\Delta\bm\epsilon$) makes it
+          differentiable, so $\{\theta^\ast,\Delta\}$ are learned end-to-end;
+          short \alert{autoregressive rollouts} at the end (helpful, not essential).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{The puzzle: joint structure from marginal training}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \alert{Minimising marginal CRPS does not, in general, give correct joint
+      distributions.}
+      \begin{itemize}
+        \item Trivially: one independent model per location can be marginally
+              perfect yet capture \alert{zero} spatial correlation.
+        \item Yet FGN captures joint structure well (pooled CRPS, cyclones) ---
+              even a stripped-down, single-seed, marginals-only version does.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{The proposed explanation}
+        \small
+        All stochasticity in the $\sim$87M-dim output comes from a single
+        \alert{32-dim} noise vector, applied through \alert{parameter-shared}
+        layers. So for a given input the outputs live on a \alert{32-dimensional
+        manifold}, coupled across space.
+      \end{block}
+      \footnotesize
+      Under such a heavy, low-dimensional constraint, the easiest way to fit all
+      marginals at once is to also model their \alert{inter-dependencies}. The
+      low effective dimension is \alert{independent of grid resolution} (even
+      works for sparse outputs).
+    \end{column}
+  \end{columns}
+  \vspace{1mm}
+  \centering\footnotesize\color{mGray}
+  A low-dimensional inductive bias turns a marginal objective into a joint model
+  --- a neat Bayesian-flavoured story (no guarantees, but strong evidence).
+\end{frame}
+
+\begin{frame}{FGN results: state of the art}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{fgn_scorecard.png}\\[0.5mm]
+      {\scriptsize\color{mGray}\emph{Scorecard: blue = FGN lower CRPS than GenCast
+      (nearly all cells). Calibration curves (b--f) sit near 1; extreme-event REV
+      (g,h) matches or beats GenCast.}}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \footnotesize
+      \begin{itemize}\footnotesize
+        \item Better CRPS than GenCast on \alert{99.9\%} of targets
+              (avg $6.5\%$, up to $18\%$); RMSE better on \alert{100\%}.
+        \item \alert{Spread/skill $\approx 1$} at all lead times --- excellent
+              calibration.
+        \item As good or better on \alert{extremes} (REV).
+        \item And \alert{$\sim$8$\times$ faster} than GenCast ($<$1\,min/forecast),
+              despite being a bigger model --- one pass, not 39.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{FGN results: cyclones and a caveat}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{fgn_cyclone.png}\\[0.5mm]
+      {\scriptsize\color{mGray}\emph{Left: ensemble-mean track error (lower =
+      better) --- FGN below GenCast. Right: track-probability REV (higher =
+      better) --- FGN above.}}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{itemize}\footnotesize
+        \item \alert{Best-in-class cyclone tracks}: $\sim$24-h advantage in
+              position error; better track-probability REV.
+        \item Joint structure confirmed on pooled CRPS and cross-variable
+              quantities ($z_{300}-z_{500}$).
+      \end{itemize}
+      \centering
+      \includegraphics[width=0.66\linewidth]{fgn_honeycomb.png}\\[0.5mm]
+      {\scriptsize\color{mGray}
+      \emph{Caveat:} over-constraining covariance $\to$ faint ``honeycomb''
+      artefacts.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%=====================================================================
+\section{Synthesis \& outlook}
+%=====================================================================
+
+\begin{frame}{Three answers to one question}
+  \centering
+  \renewcommand{\arraystretch}{1.35}
+  \small
+  \begin{tabular}{@{}p{2.5cm}p{3.0cm}p{3.0cm}p{3.0cm}@{}}
+    \toprule
+     & \textbf{SEEDS} & \textbf{GenCast} & \textbf{FGN} \\
+    \midrule
+    \textbf{Role} & emulate/augment a physics ensemble & replace the forecast model & replace the forecast model \\
+    \textbf{Conditioning} & $K$ physics seeds & previous 2 states & previous 2 states \\
+    \textbf{Mechanism} & score-based diffusion & score-based diffusion & deep ensemble $+$ weight-space noise \\
+    \textbf{Trained on} & denoising (joint) & denoising (joint) & \alert{CRPS of marginals} \\
+    \textbf{Sampling cost} & many NFEs & $\sim$39 NFEs/step & \alert{1 forward pass} \\
+    \textbf{Bayesian view} & cond.\ density est.\ of $p(\bm v)$ & predictive $p(\Xt_t\mid\cdot)$ via score & epistemic (BMA) $+$ aleatoric (reparam.) \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{The Bayesian thread}
+  \begin{itemize}
+    \item \textbf{Assimilation} $p(\Zt_t\mid\bm Y_t)\propto p(\Zt_t)\,p(\bm Y_t\mid\Zt_t)$:
+          a posterior over the current state --- scaled to $10^9$-D by GMRFs and
+          message passing.
+    \item \textbf{Forecasting} $p(\Xt_{1:T}\mid\Xt_{\le0})=\prod_t p(\Xt_t\mid\Xt_{t-1},\Xt_{t-2})$:
+          an ensemble is a set of Monte-Carlo samples from this predictive
+          distribution.
+    \item \textbf{Modelling the one-step conditional} is the whole game:
+          \begin{itemize}
+            \item diffusion learns the \alert{score} $\nabla\log p_\tau$ and
+                  samples via the reverse SDE/ODE (SEEDS, GenCast);
+            \item FGN does \alert{Bayesian model averaging} over deep ensembles
+                  plus a \alert{reparameterised} distribution over weights.
+          \end{itemize}
+    \item \textbf{CRPS}, a strictly proper scoring rule, is the common yardstick
+          --- and, for FGN, the training objective itself.
+    \item Recurring tension: \alert{calibrated marginals} vs.\ \alert{correct
+          joint structure} --- FGN's low-dimensional noise is a striking way to
+          get the latter for free.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Open questions \& outlook}
+  \begin{itemize}
+    \item \alert{End-to-end assimilation + forecasting}: can we learn the whole
+          $p(\Xt_{1:T}\mid \bm{O}_{\le0})$, folding data assimilation into the
+          generative model (diffusion-based DA is emerging)?
+    \item \alert{Joint from marginals}: FGN's low-dimensional-manifold argument is
+          intuition, not theory. When does a marginal objective provably recover
+          the joint? What is the right noise dimensionality?
+    \item \alert{Calibration guarantees}: deep ensembles approximate BMA only
+          loosely; can we quantify/improve the posterior approximation
+          (conformal prediction, better priors over weights)?
+    \item \alert{Climate, not just weather}: the same generators could produce the
+          very large ensembles ($\sim$10k members) needed for climate-risk and
+          rare-event assessment.
+    \item \alert{Resolution \& flexibility}: mesh/graph and functional-noise
+          approaches are resolution-agnostic --- a path beyond dense grids to
+          sparse/observational data.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Key references}
+  \footnotesize
+  \begin{itemize}
+    \item L.\ Li, R.\ Carver, I.\ Lopez-Gomez, F.\ Sha, J.\ Anderson.
+          \emph{SEEDS: Emulation of weather forecast ensembles with diffusion
+          models.} Science Advances, 2024 (arXiv:2306.14066).
+    \item I.\ Price, A.\ Sanchez-Gonzalez, F.\ Alet, et al.
+          \emph{Probabilistic weather forecasting with machine learning
+          (GenCast).} Nature 637, 2025.
+    \item F.\ Alet, I.\ Price, A.\ El-Kadi, et al.
+          \emph{Skillful joint probabilistic weather forecasting from marginals
+          (FGN).} arXiv:2506.10772, 2025.
+    \item M.\ P.\ Deisenroth. \emph{Machine Learning for Accelerating Progress in
+          Environmental Modelling.} Seminar, 2025 (framing, data assimilation, GPs).
+  \end{itemize}
+  \vspace{2mm}
+  \footnotesize\color{mGray}
+  Supporting: Karras et al.\ (EDM, 2022); Song et al.\ (score SDEs, 2021);
+  Ho et al.\ (DDPM, 2020); Lakshminarayanan et al.\ (deep ensembles, 2017);
+  Lam et al.\ (GraphCast, 2023); Oskarsson et al.\ (Graph-EFM, 2024).
+\end{frame}
+
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain,noframenumbering]
+  \vfill
+  \begin{beamercolorbox}[wd=\paperwidth,sep=10mm]{frametitle}
+    \centering
+    {\Large\bfseries Thank you}\\[2mm]
+    {\normalsize Questions \& discussion}
+  \end{beamercolorbox}
+  \vfill
+  \centering\small
+  Diffusion vs.\ functional variability $\;\cdot\;$ marginals vs.\ joints $\;\cdot\;$
+  Bayesian model averaging in $10^7$ dimensions
+  \vfill
+\end{frame}}
+
+\end{document}
