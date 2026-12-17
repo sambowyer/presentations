@@ -1,0 +1,354 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% University of Bristol presentation theme based on the PowerPoint template
+%
+% Copyright (c) 2012, 2020, 2024 David A.W. Barton (david.barton@bristol.ac.uk)
+% All rights reserved.
+%
+% The latest version of this theme can be found at
+%   https://github.com/db9052/UoB-beamer-theme
+%
+% This is dual licensed under the MIT license and CC BY 4.0
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[aspectratio=169]{beamer}
+    % Possible aspect ratios are 16:9, 16:10, 14:9, 5:4, 4:3 (default) and 3:2
+    % (Remember to remove the colon, i.e., 16:9 becomes the option 169)
+
+\usetheme{UoB}
+% If lualatex is used then Rockwell, Latin Modern math, and Arial are used as
+% per the UoB style (you need these fonts installed; they are installed by 
+% default on Windows). If pdflatex is used then Concrete, Euler math, and 
+% Helvetica are used as the closest alternatives.
+
+% To use the Rockwell font in Overleaf, you will need to download a copy of
+% the Truetype font (various websites appear to have it available for free -
+% licensing is uncertain though) and put it in this folder with the name
+% "Rockwell.ttf" and then change the compiler (under the menu) to LuaLaTeX.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\title[Scalable Machine Learning]{Scalable Machine Learning:}
+\subtitle{Efficient Methods for Bayesian Inference \\ and LLM Evaluation}
+\author{Sam Bowyer}
+\institute{PhD Viva}
+\date{5th November 2026}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Lectures to include
+
+% Lectures available (see \lecture commands below):
+%   01: Introductory slides
+
+\ifdefined\uselecture
+  % Automatically generate specific lecture slides: run (lua/pdf)latex with
+  % latex -jobname "slides-01" "\def\uselecture{01}\input{slides.tex}"
+  % latex -jobname "handout-01" "\def\uselecture{01}\PassOptionsToClass{handout}{beamer}\input{slides.tex}"
+  \expandafter\includeonlylecture\expandafter{\uselecture}
+\else
+  % Default lecture to output - comment out to get all lectures
+  \includeonlylecture{01}
+\fi
+
+% Uncomment to get title slides for each lecture
+% \AtBeginLecture{
+%   \subtitle{\insertlecture}
+%   \setcounter{framenumber}{0}
+%   \begin{frame}
+%     \titlepage
+%   \end{frame}
+% }
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Start of the slides
+
+\begin{document}
+
+% Available frame options:
+%   leftcolor, rightcolor: set the colour of the left or right panel
+%   leftimage, rightimage: put a (cropped) image in the left or right panel
+%   div: set the location of the divider between left and right panels
+%   urlcolor: set the colour of the url
+
+% Other commands available:
+%   \logo{X}: choose the logo to display (logo, white logo, or black logo)
+%   \urltext{X}: change the url for each slide
+
+% All standard University of Bristol colours are available:
+%   UniversityRed, CoolGrey, BrightAqua, BrightBlue, BrightOrange, BrightPurple,
+%   BrightPink, BrightLime, DarkAqua, DarkBlue, DarkOrange, DarkPurple,
+%   DarkPink, DarkLime
+
+\begin{frame}[leftcolor=white,rightcolor=UniversityRed,div=0.8\paperwidth]
+  \titlepage
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\lecture{Lecture 1}{01}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Overview}
+    \begin{itemize}
+        \item \alert{Aim}: improve the efficiency of machine learning methods
+            \begin{enumerate}
+                \item[I.] \textit{Computational efficiency} of importance sampling-based Bayesian inference
+                \item[II.] \textit{Sample efficiency} within LLM evaluation
+            \end{enumerate}
+        \item \alert{Methodology}: combining traditional statistical approaches and modern ML/AI tools
+        \item Organised in two sections to distinguish between each chapters' efficiency aims and context
+    \end{itemize}
+\end{frame}
+
+% %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% \begin{frame}{Chapter Publication Details}
+%     \begin{itemize}
+%         \item \underline{(Part I) Chapter 3} \\ \textit{Using Autodiff to Estimate Posterior Moments, Marginals and Samples}. \\ 
+%         {\small\textbf{Sam Bowyer}, Thomas Heap, and Laurence Aitchison. \textit{(UAI 2024)}}
+%         \item \underline{(Part I) Chapter 4} \\ \textit{Massively Parallel Expectation Maximization For Approximate Posteriors}. \\ Thomas Heap, {\small\textbf{Sam Bowyer}, and Laurence Aitchison. \textit{(AABI 2025)}}
+%         \item \underline{(Part II) Chapter 6} \\ \textit{Position: Don’t Use The CLT in LLM Evals With Fewer Than a Few Hundred Datapoints}. \\ {\small\textbf{Sam Bowyer}, Laurence Aitchison, and Desi R. Ivanova. \textit{(ICML 2025 Spotlight)}}
+%         \item \underline{(Part II) Chapter 7} \\ \textit{Efficient Benchmarking Is Just Feature Selection and Multiple Regression}. \\ 
+%         {\small\textbf{Sam Bowyer}, Acyr Locatelli, and Kris Cao. \textit{(NeurIPS 2026)}}
+%     \end{itemize}
+  
+% \end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Part I: Massively Parallel Bayesian Inference}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.25\textheight]{img/icons/laurence.png}
+    \includegraphics[height=0.25\textheight]{img/icons/thomas.png}
+    \includegraphics[height=0.25\textheight]{img/icons/sam.png}
+  \end{figure}
+
+  \begin{itemize}
+    \item Work done with Laurence Aitchison and Thomas Heap.
+    \item Develop `massively parallel' Bayesian inference algorithms: fast, accurate, and scalable; designed for GPU acceleration.
+    \item Implement these algorithms in a probabilistic programming language in \texttt{pytorch} (\texttt{alan}), allowing users to specify general probabilistic models.
+  \end{itemize}
+    
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Part I: Massively Parallel Bayesian Inference}
+  \begin{itemize}
+    \item Prior $P(z)$, likelihood $P(x|z)$ for $n$ latent variables $z = (z_1, \ldots, z_n)$ and data $x$,
+      $$P(z|x) = \frac{P(x|z)P(z)}{\int_\mathcal{Z} P(x,z') dz'}.$$
+    \item Standard `global' importance sampling, with $z = (z^1, \ldots, z^K) \sim Q$,
+          $$\mathcal{P}_\text{global}(z) = \frac{1}{K} \sum_{k=1}^K \frac{P(x, z^k)}{Q(z^k)}, \quad \mathbb{E}_{z \sim Q}[\mathcal{P}_\text{global}(z)] = P(x).$$
+    \item Massively parallel importance sampling, indexing a single sample from the latent space as $z^\mathbf{k} = (z_1^{k_1}, \ldots, z_n^{k_n})$ with $\mathbf{k} = (k_1, \ldots, k_n) \in [K]^n$,
+          $$\mathcal{P}_\text{MP}(z) = \frac{1}{K^n} \sum_{\mathbf{k} \in [K]^n} \frac{P(x, z^\mathbf{k})}{Q_{MP}(z^\mathbf{k}, \mathbf{k})}, \quad \mathbb{E}_{z \sim Q_\text{MP}}[\mathcal{P}_\text{MP}(z)] = P(x).$$
+  \end{itemize}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Part I: Massively Parallel Bayesian Inference}
+  \begin{itemize}
+    \item Parameterising $Q$ by $\phi$, Aitchison (2019) showed that we can do IWAE-style VI by maximising the ELBO:
+      $$
+      \log P(x) \geq \mathcal{L}_\text{MP}(\phi) = \mathbb{E}_{z \sim Q_\text{MP}(\phi)}[\log \mathcal{P}_\text{MP}(z)] \geq \mathcal{L}_\text{IWAE}(\phi) = \mathbb{E}_{z \sim Q(\phi)}[\log \mathcal{P}_\text{global}(z)].
+      $$
+    \item Aitchison (2019) also showed that although $\mathcal{P}_\text{MP}(z)$ involves $K^n$ summations, it can be calculated efficiently with GPU-accelerated tensor-contractions.
+    \item Heap et al. (2023) extended this work to use Reweighted Wake-Sleep to learn $Q(\phi)$, and optionally $P(\theta)$, performing ML updates on MP-importance samples to approximate the posterior.
+  \end{itemize}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Chapter 3: Bayes via Autodiff\footnote{{\scriptsize\textit{Using Autodiff to Estimate Posterior Moments, Marginals and Samples}. 
+Sam Bowyer, Thomas Heap, and Laurence Aitchison. \textit{(UAI 2024)}}}}
+
+\vspace{-1em}
+\VERYsmall
+  \begin{itemize}
+    % \item We can obtain .
+    %   $$
+    %   m_\text{MP}(z) = \frac{1}{K^n} \sum_{\mathbf{k} \in [K]^n} \frac{r_\mathbf{k}(z)}{\mathcal{P}_\text{MP}(z)}m(z^\mathbf{k})
+    %   $$
+    \item Define a modified marginal likelihood estimator with an auxiliary variable $J \in \mathbb{R}$:
+    \vspace{-0.5em}
+      $$
+      \mathcal{P}_\text{MP}^\text{exp}(z, J) = \frac{1}{K^n} \sum_{\mathbf{k} \in [K]^n} r_\mathbf{k}(z) \exp(J m(z^\mathbf{k}))
+      $$
+      \vspace{-1.5em}
+    \item Then differentiating the log of this with respect to $J$ and setting $J=0$ we get unbiased posterior moment estimates (easy via autodiff):
+    \vspace{-0.5em}
+      $$
+      \frac{\partial}{\partial J}\bigg|_{J=0} \log \mathcal{P}_\text{MP}^\text{exp} (z, J) = \frac{\frac{\partial}{\partial J}\bigg|_{J=0} \mathcal{P}_\text{MP}^\text{exp} (z, J)}{\mathcal{P}_\text{MP}^\text{exp} (z, 0)} = m_\text{MP}(z) = \frac{1}{K^n} \sum_{\mathbf{k} \in [K]^n} \frac{r_\mathbf{k}(z)}{\mathcal{P}_\text{MP}(z)}m(z^\mathbf{k}).
+      $$
+    \vspace{-1em}
+    \item By similar arguments: $\mathbf{J} \in \mathbb{R}^K$ gives us marginal importance weights; $\mathbf{J} \in \mathbb{R}^{K^{1+|pa(i)|}}$ gives us importance samples for $z_i$, given its parents $pa(i)$.
+  \end{itemize}
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Chapter 3: Bayes via Autodiff}
+% \verysmall
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.75\linewidth]{img/alan/MPIS_summary.pdf}
+    % \caption{This very quickly gives us better quality posterior samples than global IS (even for much larger $K$) and standard iterative methods. }
+    \label{fig:mpis_results}
+\end{figure}
+\begin{itemize}
+    \item This very quickly gives us better quality posterior samples than global IS (even for much larger $K$) and standard iterative methods.
+\end{itemize}
+
+
+\end{frame}
+
+\begin{frame}{Chapter 4: QEM, Adaptive Importance Sampling\footnote{{\scriptsize\textit{Massively Parallel Expectation Maximization For Approximate Posteriors}. Thomas Heap, Sam Bowyer and Laurence Aitchison. \textit{(AABI 2025)}}}}
+  \begin{minipage}{0.42\textwidth}
+    \begin{enumerate}
+      \item Start with an initial approximate posterior $Q_0$.
+      \item Compute posterior moment estimates $m_\text{MP}(z)$ using MP-IS.
+      \item Update the approx. posterior $Q_{t+1}$ using the moment estimates (with an EMA).
+    \end{enumerate}    
+  \vspace{1em}
+    Akin to EM algorithm for adaptive importance sampling.
+    Invariant to many model reparameterisations.
+  \end{minipage}
+  \begin{minipage}{0.55\textwidth}
+    \begin{figure}
+      \centering
+      \includegraphics[width=0.95\textwidth]{img/alan/QEM_results.pdf}
+    \end{figure}
+  \end{minipage}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Part II: Statistical LLM Evaluation}
+  \begin{itemize}
+    \item Part I focused on using modern hardware (GPUs) to bring \textit{computational efficiency} to a classic statistical problem.
+    \item Part II instead uses statistical approaches to deal with \textit{sample efficiency} in a modern setting.
+    \begin{itemize}
+        \item Chapter 6 uses the Bayesian modelling from Part I to calculate uncertainty in few-data LLM eval scores.
+        \item Chapter 7 induces sample efficiency in benchmarks using an information theoretic feature selection algorithm.
+    \end{itemize}
+  \end{itemize}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Chapter 6: Uncertainty Quantification for Few-Data Evals\footnote{{\scriptsize\textit{Position: Don't Use The CLT In LLM Evals With Fewer Than a Few Hundred Datapoints}. 
+Sam Bowyer, Laurence Aitchison and Desi R. Ivanova. \textit{(ICML 2025 Spotlight Position Paper)}}}}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.25\textheight]{img/icons/laurence.png}
+    \includegraphics[height=0.25\textheight]{img/icons/desi.jpg}
+    \includegraphics[height=0.25\textheight]{img/icons/sam.png}
+  \end{figure}
+
+  \begin{itemize}
+    \item Work done with Laurence Aitchison and Desi R. Ivanova.
+    \item Extends a growing line of research into statistically rigourous LLM evaluation, in large part spurred on by Miller (2025).
+  \end{itemize}
+    
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{frame}{Chapter 6: UQ for Few-Data Evals}
+  \begin{minipage}{0.5\textwidth}
+    \begin{itemize}
+      \item Randomness in both the question and the answer.
+      \item Suppose $x_i \overset{iid}{\sim} \text{Ber}(\theta)$, $i \in [n]$.
+      \item CLT-based confidence intervals aren't suitable due to i) binary nature of data; and ii) increasingly common small $n$.
+      \item Alternatives (frequentist and Bayesian) are simple and better.
+      \item Also consider non-idd settings:
+      \begin{itemize}
+          \item Clustered questions
+          \item Model comparisons (paired and non-paired)
+          \item More complex metrics ($F_1$)
+      \end{itemize}
+    \end{itemize}
+  \end{minipage}
+  \begin{minipage}{0.45\textwidth}
+    \begin{figure}
+      \centering
+      \includegraphics[width=0.85\textwidth]{img/bayes_evals/fig/real_data_matharena_aime_II_subset.pdf}
+      \caption{AIME 2025 II scores (n=15).}
+    \end{figure}
+  \end{minipage}
+  
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{frame}{Chapter 6: UQ for Few-Data Evals}
+    \begin{figure}
+      \centering
+      \includegraphics[width=0.75\textwidth]{img/bayes_evals/fig/exp4-1.pdf}
+      % \caption{AIME 2025 II scores (n=15).}
+    \end{figure}
+    \begin{itemize}
+        \item Measured coverage and interval width over extensive simulations.
+        \item Considered many settings of prior mismatch.
+    \end{itemize}
+  
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Chapter 7: Efficient Benchmarking as Feature Selection and Regression\footnote{{\scriptsize\textit{Efficient Benchmarking Is Just Feature Selection And Multiple Regression}. 
+Sam Bowyer, Acyr Locatelli, Kris Cao. \textit{(\textbf{NeurIPS 2026}, Evaluations and Datasets Track)}}}}
+
+\begin{figure}
+    \centering
+    \includegraphics[height=0.25\textheight]{img/icons/kris.jpeg}
+    \includegraphics[height=0.25\textheight]{img/icons/acyr.jpeg}
+    \includegraphics[height=0.25\textheight]{img/icons/sam.png}
+  \end{figure}
+
+  \begin{itemize}
+    \item Work done with Kris Cao and Acyr Locatelli (mostly) during internship at Cohere.
+    \item Reframed a popular area of LLM evaluation research as a well-studied statistical problem and achieved SOTA results. 
+  \end{itemize}
+    
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Chapter 7: Efficient Benchmarking as Feature Selection and Regression}
+
+\begin{itemize}
+    \item Benchmark $\mathcal{D} = \{q_1, \ldots, q_N\}$
+    \item Historical \textit{source-model} scores $s(m, q_i) \in [0,1]$, $m \in [M], i \in [N]$.
+    \item Predict full-benchmark score using only $|\mathcal{C}| = n < N$ questions, $\mathcal{C} \subset \mathcal{D}$: $$f_\mathcal{C}([s(m^*, q)_{q \in \mathcal{C}}]) \approx \bar{s}(m^*, \mathcal{D}) = \frac{1}{N}\sum_{i=1}^N s(m^*, q_i).$$
+    \item \alert{Stage 1:} Coreset selection --- Pick $\mathcal{C} \subset \mathcal{D}$. (We use mRMR.)
+    \item \alert{Stage 2:} Prediction --- learn function $f_\mathcal{C}: \mathbb{R}^n \to \mathbb{R}$. (We use (kernel) ridge regression.)
+\end{itemize}
+
+    
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Chapter 7: Efficient Benchmarking as Feature Selection and Regression}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.75\linewidth]{img/mrmr/pareto_rmse_tau_binary_vs_passk_k1_only_5pct_m15.pdf}
+    % \caption{Errors and ranking correlation coefficients on binary-scored benchmarks.}
+    \label{fig:placeholder}
+\end{figure}
+
+\begin{itemize}
+    \item Targetting 5/10/15\% our method often achieves the best MAE/RMSE/$\tau$/$\rho$ on binary scores, and competitive on continous scores
+    \item Just adding (kernel) ridge regression onto pre-existing coreset selection methods gives easy improvements.
+\end{itemize}
+
+    
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item Work covers two areas: Bayesian inference and LLM evals (with Chapter 6's Bayesian modelling really serving as the bridge).
+        \item This shift is indicative both of the time period (2022--2026) as well as the mutual benefit to be found between traditional statistics and modern AI/ML.
+    \end{itemize}
+
+\end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

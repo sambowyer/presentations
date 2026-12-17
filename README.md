@@ -4,6 +4,9 @@ A collection of presentations on various ML subjects/papers.
 Mostly for internal lab meetings.
 
 ## 2026
+- [PhD Viva](<26-11-05 PhD Viva>)
+    - A short presentation for my PhD viva, covering topics from my thesis.
+    - _PhD viva presentation_
 - [ML for Weather Forecasting](<26-07-07 ML for Weather Forecasting>)
     - A presentation on recent advances in ML for weather forecasting (specifically, [SEEDS](https://arxiv.org/pdf/2306.14066), [GenCast](https://www.nature.com/articles/s41586-024-08252-9), and [FGN](https://arxiv.org/pdf/2506.10772)).
     - _Lab meeting presentation_
